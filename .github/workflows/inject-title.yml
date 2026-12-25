@@ -1,0 +1,49 @@
+name: Build index.html from source
+
+on:
+  push:
+    paths:
+      - '*.html'
+      - '!index.html'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Copy latest HTML to index.html
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob, pathlib, shutil
+
+          candidates = [
+              p for p in glob.glob("*.html")
+              if pathlib.Path(p).name.lower() != "index.html"
+          ]
+          if not candidates:
+              raise SystemExit("No source .html found")
+
+          candidates.sort(key=lambda p: pathlib.Path(p).stat().st_mtime, reverse=True)
+          src = pathlib.Path(candidates[0])
+          shutil.copyfile(src, "index.html")
+          print(f"Copied {src.name} -> index.html")
+          PY
+
+      - name: Commit index.html
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html
+          if git diff --staged --quiet; then
+            echo "No changes to index.html"
+          else
+            git commit -m "Copy latest HTML to index.html"
+            git push
+          fi
